@@ -1,0 +1,14 @@
+# Accounts and saved reports - NEVER upload this file
+users.json
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Secrets and editor files
+.env
+.streamlit/secrets.toml
+.vscode/
+.DS_Store
