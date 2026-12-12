@@ -63,7 +63,7 @@ python -m streamlit run app.py
 
 On Windows: `py -m streamlit run app.py`. The app opens at `http://localhost:8501`.
 
-### Open it on your phone (same Wi-Fi)
+### Open it on your phone 
 
 (https://8wuusxrh7didtfjtyjhuxg.streamlit.app/)
 
