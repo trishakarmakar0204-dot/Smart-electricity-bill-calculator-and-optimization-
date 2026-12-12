@@ -65,7 +65,7 @@ On Windows: `py -m streamlit run app.py`. The app opens at `http://localhost:850
 
 ### Open it on your phone (same Wi-Fi)
 
-When the app starts, the terminal prints a **Network URL**, for example `http://192.168.1.20:8501`. Open that address in your phone's browser. Both devices must be on the same Wi-Fi network, and your firewall must allow Python on private networks.
+(https://8wuusxrh7didtfjtyjhuxg.streamlit.app/)
 
 ## Deploy for free
 
