@@ -4,7 +4,7 @@ A web app that helps a household find better times to run its appliances, so the
 
 Built with **Python** and **Streamlit**.
 
-> **Live demo:** _add your Streamlit link here after you deploy_
+> **Live demo:** https://8wuusxrh7didtfjtyjhuxg.streamlit.app/
 
 ## Screenshots
 
