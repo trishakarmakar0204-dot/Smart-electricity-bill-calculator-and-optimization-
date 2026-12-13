@@ -84,6 +84,28 @@ GRAPH_TYPES = [
 
 USERS_FILE = Path(__file__).parent / "users.json"
 
+# Domestic tariff slabs: (upper limit of the slab in units, rate in Rs per unit)
+# Example: (34, 5.04) means units 1 to 34 cost Rs 5.04 each,
+#          (60, 6.33) means units 35 to 60 cost Rs 6.33 each, and so on.
+URBAN_SLABS = [
+    (34, 5.04),
+    (60, 6.33),
+    (100, 7.12),
+    (200, 7.52),
+    (300, 7.69),
+    (float("inf"), 9.22),
+]
+RURAL_SLABS = [
+    (34, 5.00),
+    (60, 6.24),
+    (100, 6.89),
+    (200, 7.44),
+    (300, 7.61),
+    (float("inf"), 9.22),
+]
+AREAS = ["Urban", "Rural"]
+FIXED_CHARGE = 0.0  # Rs added to every bill (set it if you want a fixed charge)
+
 
 # ============================================================
 # PART 1: CALCULATION FUNCTIONS
@@ -98,18 +120,29 @@ def calculate_energy(appliances, days):
     return daily, daily * days
 
 
-def calculate_bill(units):
-    # Illustrative electricity slab rates
-    slabs = [(102, 5.00), (78, 5.70),
-             (120, 6.34), (float("inf"), 7.12)]
-    bill = 0
-    for limit, rate in slabs:
-        used = min(units, limit)
-        bill += used * rate
-        units -= used
-        if units <= 0:
+def calculate_bill(units, area="Urban"):
+    """Energy charge for the units used, using the slabs of the chosen area."""
+    slabs = URBAN_SLABS if area == "Urban" else RURAL_SLABS
+    bill, lower = 0.0, 0
+    for upper, rate in slabs:
+        used = min(units, upper) - lower   # units that fall inside this slab
+        if used > 0:
+            bill += used * rate
+        lower = upper
+        if units <= upper:
             break
-    return bill + 36
+    return bill + FIXED_CHARGE
+
+
+def limit_text(res):
+    """The sanctioned load of a report, in kVA and in watts."""
+    kva = res.get("sanctioned_kva", res["sanctioned"] / 1000)
+    return f"{kva:.2f} kVA ({res['sanctioned']:.0f} W)"
+
+
+def tariff_text(res):
+    area = res.get("area")
+    return f"Domestic {area}" if area else "Older report (illustrative rates)"
 
 
 def duration_slots(appliance):
@@ -346,6 +379,15 @@ def clean_report(h):
             clean_rows.append({k: r[k] for k in ROW_KEYS})
         entry = {k: h[k] for k in REPORT_KEYS}
         entry["timetable"] = clean_rows
+        for k in ("sanctioned_kva", "power_factor"):
+            if k in h:
+                if not is_number(h[k]):
+                    return None
+                entry[k] = h[k]
+        if "area" in h:
+            if h["area"] not in AREAS:
+                return None
+            entry["area"] = h["area"]
         return entry
     except (TypeError, ValueError):
         return None
@@ -430,7 +472,9 @@ def build_pdf(username, res, full_report=True,
         ["Prepared for", username, "Billing period",
          f"{res['days']} days"],
         ["Max shifting", f"+/- {res['shift_hours']:.2f} hours",
-         "Sanctioned load", f"{res['sanctioned']} W"],
+         "Sanctioned load", limit_text(res)],
+        ["Tariff", tariff_text(res), "Power factor",
+         f"{res.get('power_factor', 1.0):.2f}"],
         ["Generated on", res.get("created",
                                  datetime.now().strftime("%d %b %Y, %H:%M")),
          "Total energy for", f"{res['days']} days"],
@@ -466,7 +510,7 @@ def build_pdf(username, res, full_report=True,
                   else "Above")
         story.append(Paragraph(
             f"Status: <b>{status}</b> the sanctioned load of "
-            f"{res['sanctioned']} W.", normal))
+            f"{limit_text(res)}.", normal))
 
         story.append(Paragraph("Peak load", h2))
         story.append(small_table(
@@ -523,7 +567,8 @@ def build_pdf(username, res, full_report=True,
     story.append(Spacer(1, 10))
     story.append(Paragraph(
         "Yellow rows should be moved to the new time. Green rows stay as "
-        "they are. Slab rates used for the bill are illustrative.", small))
+        "they are. The bill is an estimate of the energy charge only, "
+        "using the slabs of the chosen tariff.", small))
 
     doc.build(story)
     return buf.getvalue()
@@ -681,7 +726,7 @@ def draw_graph(res, kind, items):
             y="y:Q")
         st.altair_chart(bars + line, width="stretch")
         st.caption(f"The blue dashed line is your sanctioned load "
-                   f"({res['sanctioned']} W).")
+                   f"({limit_text(res)}).")
 
 
 def graph_png(res, kind, items):
@@ -794,7 +839,7 @@ def graph_png(res, kind, items):
                     fontsize=9)
         ax.axhline(res["sanctioned"], color="#2563EB", linestyle="--",
                    linewidth=1.6,
-                   label=f"Sanctioned load ({res['sanctioned']} W)")
+                   label=f"Sanctioned load ({limit_text(res)})")
         ax.set_ylabel("Peak power (W)", fontsize=8)
         ax.set_ylim(0, max(res["original_peak"], res["optimized_peak"],
                            res["sanctioned"]) * 1.2)
@@ -854,6 +899,35 @@ st.markdown("""
 .stButton > button:hover, .stDownloadButton > button:hover {
     transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0,0,0,.18);}
 button[data-baseweb="tab"] {font-size: 1.05rem; font-weight: 700;}
+
+/* The button that opens Settings: a bright box with 3 lines */
+button[data-testid="stExpandSidebarButton"],
+[data-testid="stSidebarCollapsedControl"] button {
+    background: linear-gradient(135deg,#7C3AED,#2563EB) !important;
+    border: none !important; border-radius: 14px !important;
+    width: 3rem !important; height: 3rem !important;
+    display: flex !important; align-items: center; justify-content: center;
+    box-shadow: 0 4px 14px rgba(79,70,229,.45);}
+button[data-testid="stExpandSidebarButton"] > *,
+[data-testid="stSidebarCollapsedControl"] button > * {display: none !important;}
+button[data-testid="stExpandSidebarButton"]::before,
+[data-testid="stSidebarCollapsedControl"] button::before {
+    content: ""; display: block; width: 22px; height: 3px;
+    border-radius: 2px; background: #fff;
+    box-shadow: 0 -7px 0 #fff, 0 7px 0 #fff;}
+/* The button that closes Settings */
+[data-testid="stSidebarCollapseButton"] button {
+    background: linear-gradient(135deg,#7C3AED,#2563EB) !important;
+    border: none !important; border-radius: 12px !important;
+    width: 2.6rem !important; height: 2.6rem !important;
+    display: flex !important; align-items: center; justify-content: center;}
+[data-testid="stSidebarCollapseButton"] button > * {display: none !important;}
+[data-testid="stSidebarCollapseButton"] button::before {
+    content: "×"; color: #fff; font-size: 2rem; line-height: 1;}
+.mobile-hint {display: none; background: #EDE9FE; color: #5B21B6;
+              border-radius: 12px; padding: .55rem .8rem;
+              margin: 0 0 .8rem 0; font-weight: 600; font-size: .9rem;}
+@media (max-width: 768px) {.mobile-hint {display: block;}}
 </style>
 """, unsafe_allow_html=True)
 
@@ -890,12 +964,120 @@ def footer():
                 unsafe_allow_html=True)
 
 
+THEME_COLORS = {
+    "dark": {"BG": "#0B1020", "SIDE": "#121A33", "TEXT": "#E5E7EB",
+             "MUTED": "#9CA3AF", "INP": "#1B2440", "BORDER": "#334155",
+             "ALERT": "rgba(255,255,255,.08)", "EXP": "#121A33"},
+    "light": {"BG": "#FFFFFF", "SIDE": "#F5F3FF", "TEXT": "#1F2937",
+              "MUTED": "#6B7280", "INP": "#FFFFFF", "BORDER": "#D1D5DB",
+              "ALERT": "rgba(124,58,237,.08)", "EXP": "#FAF5FF"},
+}
+
+THEME_CSS = """
+.stApp {background: __BG__ !important;}
+[data-testid="stHeader"] {background: transparent !important;}
+[data-testid="stSidebar"], [data-testid="stSidebar"] > div {
+    background: __SIDE__ !important;}
+.stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp h5, .stApp p,
+.stApp li, .stApp label, [data-testid="stMarkdownContainer"],
+[data-testid="stWidgetLabel"], [data-testid="stWidgetLabel"] p,
+[data-testid="stRadio"] label, [data-testid="stRadio"] p,
+[data-testid="stToggle"] p, [data-testid="stCheckbox"] p {
+    color: __TEXT__ !important;}
+[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p {
+    color: __MUTED__ !important;}
+[data-baseweb="input"], [data-baseweb="base-input"],
+[data-baseweb="select"] > div, [data-baseweb="textarea"] {
+    background: __INP__ !important; border-color: __BORDER__ !important;}
+[data-baseweb="input"] input, [data-baseweb="select"] div,
+[data-baseweb="select"] span, [data-baseweb="select"] input {
+    color: __TEXT__ !important; -webkit-text-fill-color: __TEXT__ !important;}
+[data-testid="stNumberInputContainer"], [data-testid="stTextInputRootElement"],
+[data-testid="stSelectbox"] div:has(> input), [data-testid="stTextArea"] textarea {
+    background: __INP__ !important; border-color: __BORDER__ !important;}
+.stApp input, .stApp textarea {
+    color: __TEXT__ !important; -webkit-text-fill-color: __TEXT__ !important;
+    caret-color: __TEXT__ !important;}
+[data-testid="stSelectbox"] div, [data-testid="stSelectbox"] span {
+    color: __TEXT__ !important;}
+[data-testid="stNumberInputContainer"] button {
+    background: __INP__ !important; color: __TEXT__ !important;}
+[data-baseweb="popover"] > div, [data-baseweb="menu"],
+ul[role="listbox"] {background: __INP__ !important;}
+[data-baseweb="popover"] li, [data-baseweb="menu"] li, [role="option"] {
+    color: __TEXT__ !important; background: __INP__ !important;}
+button[data-testid="stBaseButton-secondary"] {
+    background: __INP__ !important; border-color: __BORDER__ !important;}
+button[data-testid="stBaseButton-secondary"] p {color: __TEXT__ !important;}
+[data-testid="stExpander"] {
+    background: __EXP__ !important; border-color: __BORDER__ !important;}
+[data-testid="stExpander"] summary,
+[data-testid="stExpander"] summary p {color: __TEXT__ !important;}
+[data-testid="stAlert"], [data-testid="stAlertContainer"] {
+    background: __ALERT__ !important;}
+[data-testid="stAlertContainer"]:has([data-testid="stAlertContentSuccess"]) {
+    background: rgba(16,185,129,.20) !important;}
+[data-testid="stAlertContainer"]:has([data-testid="stAlertContentInfo"]) {
+    background: rgba(59,130,246,.20) !important;}
+[data-testid="stAlertContainer"]:has([data-testid="stAlertContentWarning"]) {
+    background: rgba(245,158,11,.22) !important;}
+[data-testid="stAlertContainer"]:has([data-testid="stAlertContentError"]) {
+    background: rgba(239,68,68,.20) !important;}
+[data-testid="stAlertContainer"] p, [data-testid="stAlertContainer"] a,
+[data-testid="stAlertContainer"] li {color: __TEXT__ !important;}
+[data-testid="stTimeInputTimeDisplay"],
+[data-testid="stTimeInputTimeDisplay"] > div {
+    background: __INP__ !important; border-color: __BORDER__ !important;}
+[data-testid="stTimeInputTimeDisplay"] span {color: __TEXT__ !important;}
+[data-testid="stToolbar"] button, [data-testid="stToolbar"] button span,
+[data-testid="stToolbar"] button svg {
+    color: __TEXT__ !important; fill: __TEXT__ !important;}
+[data-testid="stTooltipIcon"] svg {
+    color: __MUTED__ !important; fill: __MUTED__ !important;}
+[data-testid="stFileUploaderDropzone"] {background: __INP__ !important;}
+[data-testid="stFileUploaderDropzone"] * {color: __TEXT__ !important;}
+button[data-baseweb="tab"] {color: __TEXT__ !important;}
+hr {border-color: __BORDER__ !important;}
+[data-testid="stDataFrame"], [data-testid="stVegaLiteChart"],
+[data-testid="stArrowVegaLiteChart"] {filter: invert(1) hue-rotate(180deg);}
+.stApp .banner *, .stApp .card *, .stApp .feature-box *,
+.stApp .feature {color: #fff !important;}
+.stApp .step {color: #5B21B6 !important;}
+.stApp .mobile-hint {color: #5B21B6 !important;}
+.stApp .footer {color: __MUTED__ !important;}
+"""
+
+
+def current_base_theme():
+    """The theme Streamlit itself is showing right now: light or dark."""
+    try:
+        return "dark" if st.context.theme.type == "dark" else "light"
+    except Exception:
+        return "light"
+
+
+def theme_switch():
+    """Dark / bright switch. Changes the look of the page for this visit."""
+    base_dark = current_base_theme() == "dark"
+    if "dark_mode" not in st.session_state:
+        st.session_state.dark_mode = base_dark
+    dark = st.toggle("🌙 Dark mode", key="dark_mode",
+                     help="Turn on for a dark look, turn off for a bright "
+                          "look.")
+    if dark != base_dark:      # only needed when it differs from the default
+        css = THEME_CSS
+        for name, value in THEME_COLORS["dark" if dark else "light"].items():
+            css = css.replace(f"__{name}__", value)
+        st.markdown(f"<style>{css}</style>", unsafe_allow_html=True)
+
+
 # ============================================================
 # PART 6: LOGIN PAGE
 # ============================================================
 def show_login_page():
     banner("Plan your appliance timings and keep your home within its "
            "sanctioned load.")
+    theme_switch()
     left, right = st.columns([1.1, 1], gap="large")
 
     with left:
@@ -978,6 +1160,11 @@ if "result" not in st.session_state:
 banner("Find better times to run your appliances, so your home never "
        "draws too much power at once.")
 steps_strip()
+st.markdown(
+    '<div class="mobile-hint">☰ On a phone, tap the purple menu button at '
+    'the top-left to open Settings (days, connection type, kVA).</div>',
+    unsafe_allow_html=True)
+theme_switch()
 
 # ---------------- SIDEBAR ----------------
 st.sidebar.markdown(f"👤 Logged in as **{st.session_state.user}**")
@@ -1002,11 +1189,20 @@ shift_hours = st.sidebar.slider(
     help="2 hours means an appliance can start up to 2 hours earlier "
          "or 2 hours later than your usual time.",
 )
-sanctioned = int(st.sidebar.number_input(
-    "Sanctioned load (W)", 100, 20000, 1200, 100,
-    help="The maximum power your electricity connection allows. "
-         "It is written on your electricity bill.",
-))
+area = st.sidebar.radio(
+    "Connection type", AREAS, horizontal=True,
+    format_func=lambda a: f"Domestic {a}",
+    help="Chooses the electricity slab rates used for the bill.")
+sanctioned_kva = float(st.sidebar.number_input(
+    "Sanctioned load (kVA)", 0.1, 100.0, 1.2, 0.1, format="%.2f",
+    help="The maximum load your connection allows. It is written on your "
+         "electricity bill in kVA."))
+power_factor = float(st.sidebar.number_input(
+    "Power factor", 0.5, 1.0, 1.0, 0.01, format="%.2f",
+    help="Appliance ratings are in watts (real power). The app turns your "
+         "kVA limit into watts using: watts = kVA x 1000 x power factor. "
+         "Keep 1.00 if you are not sure."))
+sanctioned = sanctioned_kva * 1000 * power_factor   # the limit in watts
 
 shift_slots = math.ceil(shift_hours * 4)
 appliances = st.session_state.appliances
@@ -1032,11 +1228,11 @@ def show_report(res, key):
                 "sidebar.")
 
     if res["optimized_peak"] <= limit:
-        st.success(f"Within the sanctioned load of {limit} W.")
+        st.success(f"Within the sanctioned load of {limit_text(res)}.")
     else:
-        st.warning(f"Still above the sanctioned load of {limit} W. Try a "
-                   f"larger shifting limit, or mark fewer appliances as "
-                   f"fixed.")
+        st.warning(f"Still above the sanctioned load of {limit_text(res)}. "
+                   f"Try a larger shifting limit, or mark fewer "
+                   f"appliances as fixed.")
 
     st.markdown(f"🔄 **{moved}** appliance(s) to move   ·   "
                 f"✅ **{kept}** stay as they are")
@@ -1063,12 +1259,11 @@ def show_report(res, key):
              "#4F46E5", "#6366F1")
     with e3:
         card("Estimated bill", f"Rs. {res['bill']:.2f}",
-             "#DB2777", "#F43F5E", "Illustrative slab rates")
-    st.caption("Moving appliances lowers the peak load. It does not "
-               "change the total units used, so the bill estimate stays "
-               "the same. The slab limits are made for about a month "
-               "(30 days), so for other day counts the bill is only a "
-               "rough estimate.")
+             "#DB2777", "#F43F5E", f"{tariff_text(res)} slabs")
+    st.caption(f"Bill estimate: {tariff_text(res)} slabs, energy charge "
+               f"only (no fixed charge, duty or tax). Moving appliances "
+               f"lowers the peak load but does not change the total "
+               f"units, so the bill stays the same.")
 
     st.subheader("📈 Graphs")
     kind = st.selectbox("Graph type", GRAPH_TYPES, key=f"graph_{key}")
@@ -1122,7 +1317,8 @@ def restore_box(username):
 # ============================================================
 # ONE PAGE: add -> your appliances -> optimize -> results -> history
 # ============================================================
-current = (tuple(appliances), days, shift_hours, sanctioned)
+current = (tuple(appliances), days, shift_hours, sanctioned_kva,
+           power_factor, area)
 
 # ---------------- SECTION 1: ADD APPLIANCES ----------------
 st.header("1️⃣ Add your appliances", anchor="add-appliances")
@@ -1138,6 +1334,13 @@ with left:
              "like a refrigerator or a night light.",
     )
 with right:
+    watts = st.number_input(
+        "Power (W)", 1, 20000, APPLIANCES[name], 5, key=f"watts_{name}",
+        help=f"The standard rating is {APPLIANCES[name]} W. Change it if "
+             f"your appliance uses a different power. Leave it as it is "
+             f"to use the standard rating.")
+    st.caption("Standard rating" if watts == APPLIANCES[name]
+               else f"Custom value (standard is {APPLIANCES[name]} W)")
     hours = st.number_input("Hours used per day", 0.0, 24.0, 1.0, 0.25)
     start_time = st.time_input("Usual start time", value=time(8, 0),
                                step=900)
@@ -1146,7 +1349,7 @@ b1, b2 = st.columns(2)
 if b1.button("➕ Add appliance", type="primary", width="stretch"):
     start_slot = start_time.hour * 4 + start_time.minute // 15
     st.session_state.appliances.append(
-        (name, KIND_OPTIONS[kind_label], APPLIANCES[name],
+        (name, KIND_OPTIONS[kind_label], int(watts),
          hours, start_slot))
     save_user_appliances()
     st.rerun()
@@ -1173,8 +1376,9 @@ if appliances:
         card("Energy per day", f"{daily_kwh:.2f} kWh",
              "#059669", "#10B981")
     with s4:
-        card("Sanctioned load", f"{sanctioned} W",
-             "#DB2777", "#F97316", "set in the sidebar")
+        card("Sanctioned load", f"{sanctioned_kva:.2f} kVA",
+             "#DB2777", "#F97316", f"= {sanctioned:.0f} W at PF "
+             f"{power_factor:.2f}")
 
     rows = [{
         "Appliance": f"{icon(a[0])} {a[0]}",
@@ -1230,11 +1434,14 @@ if st.button("🚀 Optimize my schedule", type="primary", width="stretch",
         "optimized_peak": max(optimized_load),
         "daily": daily,
         "monthly": monthly,
-        "bill": calculate_bill(monthly),
+        "bill": calculate_bill(monthly, area),
         "timetable": make_timetable(appliances, schedule),
         "days": days,
         "shift_hours": shift_hours,
         "sanctioned": sanctioned,
+        "sanctioned_kva": sanctioned_kva,
+        "power_factor": power_factor,
+        "area": area,
     }
     add_history(st.session_state.user, st.session_state.result)
     st.toast("Done! Scroll down to see your results ⬇️")
@@ -1286,6 +1493,7 @@ else:
     table = pd.DataFrame([{
         "Date": h["created"],
         "Days": h["days"],
+        "Area": h.get("area", "-"),
         "Peak before (W)": round(h["original_peak"]),
         "Peak after (W)": round(h["optimized_peak"]),
         "Saved (W)": round(h["original_peak"] - h["optimized_peak"]),
