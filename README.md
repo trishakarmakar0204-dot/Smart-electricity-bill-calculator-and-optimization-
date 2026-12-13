@@ -4,8 +4,7 @@ A web app that helps a household find better times to run its appliances, so the
 
 Built with **Python** and **Streamlit**.
 
-> **Live demo:** _add your Streamlit link here after you deploy_
-
+> **Live demo:**(https://8wuusxrh7didtfjtyjhuxg.streamlit.app/)
 ## Screenshots
 
 _Add screenshots here. Put the images in a `screenshots/` folder and link them like this:_
@@ -63,9 +62,13 @@ python -m streamlit run app.py
 
 On Windows: `py -m streamlit run app.py`. The app opens at `http://localhost:8501`.
 
-### Open it on your phone 
+### Open it on your phone
 
-(https://8wuusxrh7didtfjtyjhuxg.streamlit.app/)
+Open the **Live demo** link at the top of this page in your phone's browser. It works on any network, including mobile data.
+
+To run the app on your own laptop instead, start it and open the **Network URL** shown in the terminal. For that method both devices must be on the same Wi-Fi.
+
+
 
 ## Deploy for free
 
