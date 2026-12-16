@@ -7,12 +7,10 @@ Built with **Python** and **Streamlit**.
 > **Live demo:** https://8wuusxrh7didtfjtyjhuxg.streamlit.app/
 
 ## Screenshots
+## Screenshots
 
-_Add screenshots here. Put the images in a `screenshots/` folder and link them like this:_
-
-```markdown
-![Results page](screenshots/results.png)
-```
+![App interface and appliance inputs](Screenshot_1.png)
+![Load optimization chart and report](Screenshot_2.png)
 
 ## Features
 
