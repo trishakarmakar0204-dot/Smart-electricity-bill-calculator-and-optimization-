@@ -7,7 +7,6 @@ Built with **Python** and **Streamlit**.
 > **Live demo:** https://8wuusxrh7didtfjtyjhuxg.streamlit.app/
 
 ## Screenshots
-## Screenshots
 
 ![App interface and appliance inputs](Screenshot_1.png)
 ![Load optimization chart and report](Screenshot_2.png)
