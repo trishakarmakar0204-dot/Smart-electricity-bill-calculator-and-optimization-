@@ -121,6 +121,10 @@ home-load-optimizer/
 
 Released under the MIT License. See the `LICENSE` file.
 
-## Author
+## Contributors
 
-Made by **Your Name**. Feedback and suggestions are welcome through GitHub Issues.
+Sayan Mondal (120016254034)
+Shubham Singha (120016254035)
+Trisha Karmakar (120016254053)
+Shibam Choudhury (2507152)
+
